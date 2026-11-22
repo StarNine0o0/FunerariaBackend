@@ -6,8 +6,12 @@ using Microsoft.IdentityModel.Tokens;
 using Scalar.AspNetCore;
 using FunerariaBackend.Data;
 using FunerariaBackend.Endpoints;
-var builder = WebApplication.CreateBuilder(args);
+using FunerariaBackend.Middleware;
+using FunerariaBackend.Services.Interfaces;
+using FunerariaBackend.Services.Implementations;
+using FunerariaBackend.Services.Inventario;
 
+var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddOpenApi();
 
@@ -17,9 +21,11 @@ builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.ReferenceHandler = ReferenceHandler.IgnoreCycles;
 });
 
+builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
+builder.Services.AddProblemDetails();
+
 // Obtener la cadena de conexión desde appsettings.json
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
-
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseMySql(connectionString, ServerVersion.AutoDetect(connectionString)));
 
@@ -40,7 +46,25 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         };
     });
 
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("PermitirFrontend", policy =>
+    {
+        policy.AllowAnyOrigin()
+              .AllowAnyMethod()
+              .AllowAnyHeader();
+    });
+});
+
 builder.Services.AddAuthorization();
+
+// Registrar Servicios (Dependency Injection)
+builder.Services.AddScoped<IServicioFunerarioService, ServicioFunerarioService>();
+builder.Services.AddScoped<IInventarioService, InventarioService>();
+builder.Services.AddScoped<IProductoService, ProductoService>();
+builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<IReporteService, ReporteService>();
+builder.Services.AddScoped<IKpiService, KpiService>();
 
 var app = builder.Build();
 
@@ -50,10 +74,10 @@ if (app.Environment.IsDevelopment())
     app.MapScalarApiReference();
 }
 
-app.UseHttpsRedirection();
-app.UseStaticFiles();
+app.UseExceptionHandler();
+app.UseStaticFiles(); // Habilita el acceso público a /uploads/expedientes
+app.UseCors("PermitirFrontend");
 
-// Middlewares de seguridad
 app.UseAuthentication();
 app.UseAuthorization();
 

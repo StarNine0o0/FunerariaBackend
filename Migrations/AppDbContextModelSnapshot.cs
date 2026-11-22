@@ -115,6 +115,51 @@ namespace FunerariaBackend.Migrations
                     b.ToTable("InventariosSucursales");
                 });
 
+            modelBuilder.Entity("FunerariaBackend.Models.KardexMovimiento", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("Cantidad")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("Fecha")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int>("ProductoId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Referencia")
+                        .HasColumnType("longtext");
+
+                    b.Property<int>("StockAnterior")
+                        .HasColumnType("int");
+
+                    b.Property<int>("StockNuevo")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SucursalId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("TipoMovimiento")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("Usuario")
+                        .HasColumnType("longtext");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductoId");
+
+                    b.HasIndex("SucursalId");
+
+                    b.ToTable("KardexMovimientos");
+                });
+
             modelBuilder.Entity("FunerariaBackend.Models.MovimientoInventario", b =>
                 {
                     b.Property<int>("Id")
@@ -307,7 +352,7 @@ namespace FunerariaBackend.Migrations
                             Activo = true,
                             Email = "Admin@funeraria.com",
                             Nombre = "Admin",
-                            PasswordHash = "$2a$11$q9fJ8U2m9gYp2wH3pG7cROkYV7gq9H.3z5X9Y6Z8P0Q1R2S3T4U5V",
+                            PasswordHash = "$2a$11$Zxz2ZzRLZkINFHgYBVbRAehXiy21Jlt5VuplMMqehYoFQbohBQpeu",
                             Rol = "Administrador"
                         });
                 });
@@ -352,6 +397,25 @@ namespace FunerariaBackend.Migrations
 
                     b.HasOne("FunerariaBackend.Models.Sucursal", "Sucursal")
                         .WithMany("Inventarios")
+                        .HasForeignKey("SucursalId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Producto");
+
+                    b.Navigation("Sucursal");
+                });
+
+            modelBuilder.Entity("FunerariaBackend.Models.KardexMovimiento", b =>
+                {
+                    b.HasOne("FunerariaBackend.Models.Producto", "Producto")
+                        .WithMany()
+                        .HasForeignKey("ProductoId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("FunerariaBackend.Models.Sucursal", "Sucursal")
+                        .WithMany()
                         .HasForeignKey("SucursalId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();

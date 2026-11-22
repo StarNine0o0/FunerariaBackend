@@ -17,6 +17,8 @@ namespace FunerariaBackend.Data
         public DbSet<DetalleServicio> DetallesServicios => Set<DetalleServicio>();
         public DbSet<DocumentoServicio> DocumentosServicio => Set<DocumentoServicio>();
 
+        public DbSet<KardexMovimiento> KardexMovimientos => Set<KardexMovimiento>();
+
         public DbSet<MovimientoInventario> MovimientosInventario => Set<MovimientoInventario>();// para registrar los movimientos de inventario
 
 
@@ -38,7 +40,7 @@ namespace FunerariaBackend.Data
                     Nombre = "Admin",
                     Email = "Admin@funeraria.com",
                     Rol = "Administrador",
-                    PasswordHash = "$2a$11$eA83.pMvtP6eA811RByf.O67lFwKxGzHk0XU910d6N/eJtP7R.oSa", //Admin1234
+                    PasswordHash = "$2a$11$Zxz2ZzRLZkINFHgYBVbRAehXiy21Jlt5VuplMMqehYoFQbohBQpeu", //Admin1234
                     Activo = true
 
                 }

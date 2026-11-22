@@ -1,6 +1,7 @@
-﻿using Microsoft.EntityFrameworkCore;
-using FunerariaBackend.Data;
-using FunerariaBackend.Models;
+﻿using FunerariaBackend.DTOs.Inventario;
+using FunerariaBackend.DTOs;
+using FunerariaBackend.Services.Interfaces;
+using FunerariaBackend.Services.Inventario;
 
 namespace FunerariaBackend.Endpoints;
 
@@ -8,128 +9,89 @@ public static class InventarioEndpoints
 {
     public static void MapInventarioEndpoints(this IEndpointRouteBuilder routes)
     {
-        var grupo = routes.MapGroup("/api/inventario").WithTags("Inventario y Almacenes");
+        var grupo = routes.MapGroup("/api/inventario").WithTags("Inventario y Almacenes")
+            .RequireAuthorization();
+
+        // GET: KPIs de inventario
+        grupo.MapGet("/kpis", async (IKpiService service, CancellationToken ct) =>
+        {
+            var kpis = await service.GetInventoryKpisAsync(ct);
+            return Results.Ok(kpis);
+        });
 
         // GET: Consultar existencias por sucursal (Guerrero o Cuauhtémoc)
-        grupo.MapGet("/sucursal/{sucursalId:int}", async (int sucursalId, AppDbContext db) =>
+        grupo.MapGet("/sucursal/{sucursalId:int}", async (int sucursalId, IInventarioService service) =>
         {
-            var stock = await db.InventariosSucursales
-                .Include(i => i.Producto)
-                .Include(i => i.Sucursal)
-                .Where(i => i.SucursalId == sucursalId)
-                .Select(i => new
-                {
-                    i.ProductoId,
-                    Producto = i.Producto!.Nombre,
-                    i.Producto.Codigo,
-                    i.Stock
-                })
-                .ToListAsync();
-
+            var stock = await service.ObtenerStockPorSucursalAsync(sucursalId);
             return Results.Ok(stock);
         });
 
-        // POST: Registrar entrada de mercancía (Compra a proveedor)
-        grupo.MapPost("/entrada", async (RegistrarEntradaDto dto, AppDbContext db) =>
+        // GET: Kárdex / Auditoría de movimientos
+        grupo.MapGet("/kardex", async (
+            IInventarioService service,
+            int? productoId,
+            int? sucursalId,
+            string? tipoMovimiento,
+            DateTime? fechaDesde,
+            DateTime? fechaHasta) =>
         {
-            var inventario = await db.InventariosSucursales
-                .FirstOrDefaultAsync(i => i.SucursalId == dto.SucursalId && i.ProductoId == dto.ProductoId);
-
-            if (inventario is null)
-            {
-                inventario = new InventarioSucursal
-                {
-                    SucursalId = dto.SucursalId,
-                    ProductoId = dto.ProductoId,
-                    Stock = dto.Cantidad
-                };
-                db.InventariosSucursales.Add(inventario);
-            }
-            else
-            {
-                inventario.Stock += dto.Cantidad;
-            }
-
-            // Registrar movimiento en Kárdex
-            var movimiento = new MovimientoInventario
-            {
-                SucursalId = dto.SucursalId,
-                ProductoId = dto.ProductoId,
-                Cantidad = dto.Cantidad,
-                TipoMovimiento = TipoMovimiento.EntradaCompra,
-                FolioReferencia = dto.NotaRemision
-            };
-            db.MovimientosInventario.Add(movimiento);
-
-            await db.SaveChangesAsync();
-            return Results.Ok(new { mensaje = "Entrada de mercancía registrada exitosamente", stockActual = inventario.Stock });
+            var movimientos = await service.ObtenerKardexAsync(productoId, sucursalId, tipoMovimiento, fechaDesde, fechaHasta);
+            return Results.Ok(movimientos);
         });
 
-        // POST: Traslado entre sucursales (Guerrero <-> Cuauhtémoc)
-        grupo.MapPost("/traslado", async (TrasladoDto dto, AppDbContext db) =>
+        // POST: Registrar entrada de mercancía (Compra a proveedor)
+        grupo.MapPost("/entrada", async (RegistrarEntradaDto dto, IInventarioService service) =>
         {
-            using var transaccion = await db.Database.BeginTransactionAsync();
-
             try
             {
-                // 1. Validar y descontar del origen
-                var origen = await db.InventariosSucursales
-                    .FirstOrDefaultAsync(i => i.SucursalId == dto.SucursalOrigenId && i.ProductoId == dto.ProductoId);
-
-                if (origen is null || origen.Stock < dto.Cantidad)
-                    return Results.BadRequest(new { mensaje = "Stock insuficiente en la sucursal de origen" });
-
-                origen.Stock -= dto.Cantidad;
-
-                // 2. Incrementar en destino
-                var destino = await db.InventariosSucursales
-                    .FirstOrDefaultAsync(i => i.SucursalId == dto.SucursalDestinoId && i.ProductoId == dto.ProductoId);
-
-                if (destino is null)
-                {
-                    destino = new InventarioSucursal
-                    {
-                        SucursalId = dto.SucursalDestinoId,
-                        ProductoId = dto.ProductoId,
-                        Stock = dto.Cantidad
-                    };
-                    db.InventariosSucursales.Add(destino);
-                }
-                else
-                {
-                    destino.Stock += dto.Cantidad;
-                }
-
-                // 3. Registrar los dos movimientos en Kárdex
-                db.MovimientosInventario.Add(new MovimientoInventario
-                {
-                    SucursalId = dto.SucursalOrigenId,
-                    ProductoId = dto.ProductoId,
-                    Cantidad = -dto.Cantidad,
-                    TipoMovimiento = TipoMovimiento.TrasladoSalida
-                });
-
-                db.MovimientosInventario.Add(new MovimientoInventario
-                {
-                    SucursalId = dto.SucursalDestinoId,
-                    ProductoId = dto.ProductoId,
-                    Cantidad = dto.Cantidad,
-                    TipoMovimiento = TipoMovimiento.TrasladoEntrada
-                });
-
-                await db.SaveChangesAsync();
-                await transaccion.CommitAsync();
-
-                return Results.Ok(new { mensaje = "Traslado entre sucursales realizado con éxito" });
+                var resultado = await service.RegistrarEntradaAsync(dto);
+                return Results.Ok(resultado);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return Results.BadRequest(new { mensaje = ex.Message });
             }
             catch (Exception)
             {
-                await transaccion.RollbackAsync();
-                return Results.Problem("Ocurrió un error al procesar el traslado");
+                return Results.Problem("Ocurrió un error al procesar la solicitud", statusCode: 500);
+            }
+        });
+
+        // POST: Registrar ajuste de stock (entrada/salida/ajuste directo)
+        grupo.MapPost("/ajuste", async (RegistrarAjusteDto dto, IInventarioService service) =>
+        {
+            try
+            {
+                var resultado = await service.RegistrarAjusteAsync(dto);
+                return Results.Ok(resultado);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return Results.BadRequest(new { mensaje = ex.Message });
+            }
+            catch (Exception)
+            {
+                return Results.Problem("Ocurrió un error al procesar la solicitud", statusCode: 500);
+            }
+        });
+
+        // POST: Traslado entre sucursales (Guerrero <-> Cuauhtémoc)
+        grupo.MapPost("/traslado", async (TrasladoDto dto, IInventarioService service) =>
+        {
+            try
+            {
+                var resultado = await service.TrasladoEntreSucursalesAsync(dto);
+                return Results.Ok(resultado);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return Results.BadRequest(new { mensaje = ex.Message });
+            }
+            catch (Exception)
+            {
+                return Results.Problem("Ocurrió un error al procesar la solicitud", statusCode: 500);
             }
         });
     }
 }
 
-public record RegistrarEntradaDto(int SucursalId, int ProductoId, int Cantidad, string? NotaRemision);
-public record TrasladoDto(int SucursalOrigenId, int SucursalDestinoId, int ProductoId, int Cantidad);
