@@ -1,0 +1,6 @@
+@FunerariaBackend.Api_HostAddress = http://localhost:5273
+
+GET {{FunerariaBackend.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
